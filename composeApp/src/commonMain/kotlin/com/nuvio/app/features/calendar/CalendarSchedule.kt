@@ -1,5 +1,6 @@
 package com.nuvio.app.features.calendar
 
+import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaVideo
@@ -18,7 +19,9 @@ internal suspend fun fetchEpisodeSchedule(target: CalendarTarget): EpisodeSchedu
     } catch (error: Exception) {
         null
     }
-    return meta?.let { EpisodeScheduleResult.Found(it.toEpisodeSchedule()) } ?: EpisodeScheduleResult.Failed
+    meta ?: return EpisodeScheduleResult.Failed
+    val schedule = CalendarTmdbArtwork.improve(meta, meta.toEpisodeSchedule(), EpisodeReleaseDatePlatform.nowEpochMs())
+    return EpisodeScheduleResult.Found(schedule)
 }
 
 internal fun MetaDetails.toEpisodeSchedule(): EpisodeSchedule = EpisodeSchedule(
@@ -27,6 +30,7 @@ internal fun MetaDetails.toEpisodeSchedule(): EpisodeSchedule = EpisodeSchedule(
     background = background.cleaned(),
     logo = logo.cleaned(),
     episodes = videos.mapNotNull { it.toCalendarEpisode() },
+    imdbId = imdbId.cleaned(),
 )
 
 private fun MetaVideo.toCalendarEpisode(): CalendarEpisode? {

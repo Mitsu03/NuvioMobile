@@ -36,7 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.Chip
 import com.nuvio.app.core.ui.nuvio
 import nuvio.composeapp.generated.resources.Res
@@ -219,21 +218,19 @@ private fun MonthCell(cell: CalendarMonthCell, selected: Boolean, onClick: () ->
             .then(if (selected) Modifier.border(2.dp, colors.accent, shape) else Modifier)
             .clickable(onClick = onClick),
     ) {
-        if (cell.artwork != null) {
-            AsyncImage(
-                model = cell.artwork,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(if (cell.inMonth) 1f else 0.35f),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.65f), 0.55f to Color.Transparent)),
-            )
-        }
+        CalendarFallbackImage(
+            candidates = cell.artwork,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+            imageModifier = { Modifier.alpha(if (cell.inMonth) 1f else 0.35f) },
+            overlay = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.65f), 0.55f to Color.Transparent)),
+                )
+            },
+        )
         Text(
             text = cell.dayOfMonth.toString(),
             style = MaterialTheme.typography.labelMedium,

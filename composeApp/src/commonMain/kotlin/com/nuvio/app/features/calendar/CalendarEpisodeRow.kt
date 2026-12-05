@@ -24,7 +24,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.nuvio.app.core.i18n.localizedSeasonEpisodeCode
 import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
 import com.nuvio.app.core.ui.nuvio
@@ -50,14 +49,9 @@ internal fun CalendarEpisodeRow(
 ) {
     val colors = MaterialTheme.nuvio.colors
     val thumbnail = entry.episode.thumbnail
-    val image = if (useEpisodeThumbnails) {
-        thumbnail ?: entry.background ?: entry.poster
-    } else {
-        entry.background ?: entry.poster ?: thumbnail
-    }
+    val candidates = calendarRowImageCandidates(thumbnail, entry.background, entry.poster, useEpisodeThumbnails)
     val blurThumbnail = blurUnwatched &&
         thumbnail != null &&
-        image == thumbnail &&
         thumbnail != entry.background &&
         thumbnail != entry.poster
     Row(
@@ -76,16 +70,14 @@ internal fun CalendarEpisodeRow(
                 .clip(RoundedCornerShape(10.dp))
                 .background(colors.surfaceCard),
         ) {
-            if (image != null) {
-                AsyncImage(
-                    model = image,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (blurThumbnail) Modifier.blur(18.dp) else Modifier),
-                )
-            }
+            CalendarFallbackImage(
+                candidates = candidates,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                imageModifier = { model ->
+                    if (blurThumbnail && model == thumbnail) Modifier.blur(18.dp) else Modifier
+                },
+            )
         }
         Column(
             modifier = Modifier.weight(1f),

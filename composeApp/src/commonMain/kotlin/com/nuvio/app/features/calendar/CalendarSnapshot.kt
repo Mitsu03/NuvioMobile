@@ -20,6 +20,8 @@ data class CalendarSnapshot(
     val cursor: Long? = null,
     val pending: Set<String> = emptySet(),
     val retries: Map<String, CalendarRetry> = emptyMap(),
+    /** Local only, never pushed: the IMDb id each non-IMDb row's meta names, used to hide duplicate rows. */
+    @SerialName("imdb_aliases") val imdbAliases: Map<String, String> = emptyMap(),
 )
 
 internal fun CalendarSnapshot.withResults(
@@ -30,6 +32,7 @@ internal fun CalendarSnapshot.withResults(
     val byId = series.associateByTo(LinkedHashMap()) { it.contentId }
     val nextPending = pending.toMutableSet()
     val nextRetries = retries.toMutableMap()
+    val nextAliases = imdbAliases.toMutableMap()
     for ((target, result) in results) {
         val id = target.contentId
         when (result) {
@@ -54,6 +57,8 @@ internal fun CalendarSnapshot.withResults(
                 )
                 nextPending += id
                 nextRetries -= id
+                val alias = calendarImdbAlias(id, schedule.imdbId)
+                if (alias != null) nextAliases[id] = alias else nextAliases -= id
             }
             EpisodeScheduleResult.Failed -> {
                 val failures = (nextRetries[id]?.failures ?: 0) + 1
@@ -61,7 +66,7 @@ internal fun CalendarSnapshot.withResults(
             }
         }
     }
-    return copy(series = byId.values.toList(), pending = nextPending, retries = nextRetries)
+    return copy(series = byId.values.toList(), pending = nextPending, retries = nextRetries, imdbAliases = nextAliases)
 }
 
 internal fun CalendarSnapshot.withRemote(rows: List<CalendarRemoteSeries>): CalendarSnapshot {
@@ -86,12 +91,15 @@ internal fun CalendarSnapshot.withRemote(rows: List<CalendarRemoteSeries>): Cale
 
 internal fun CalendarSnapshot.pruned(trackedIds: Set<String>, nowMs: Long): CalendarSnapshot {
     val kept = series.filter { it.contentId in trackedIds || !isCalendarStale(it, nowMs) }
-    if (kept.size == series.size && retries.keys.all { it in trackedIds }) return this
     val keptIds = kept.mapTo(HashSet()) { it.contentId }
+    if (kept.size == series.size && retries.keys.all { it in trackedIds } && imdbAliases.keys.all { it in keptIds }) {
+        return this
+    }
     return copy(
         series = kept,
         pending = pending.filterTo(LinkedHashSet()) { it in keptIds },
         retries = retries.filterKeys { it in trackedIds },
+        imdbAliases = imdbAliases.filterKeys { it in keptIds },
     )
 }
 

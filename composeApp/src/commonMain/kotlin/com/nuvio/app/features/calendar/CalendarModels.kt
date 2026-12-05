@@ -41,6 +41,7 @@ data class EpisodeSchedule(
     val background: String?,
     val logo: String?,
     val episodes: List<CalendarEpisode>,
+    val imdbId: String? = null,
 )
 
 sealed interface EpisodeScheduleResult {
