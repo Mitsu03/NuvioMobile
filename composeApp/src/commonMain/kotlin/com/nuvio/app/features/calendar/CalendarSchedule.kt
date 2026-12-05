@@ -30,6 +30,7 @@ internal fun MetaDetails.toEpisodeSchedule(): EpisodeSchedule = EpisodeSchedule(
     background = background.cleaned(),
     logo = logo.cleaned(),
     episodes = videos.mapNotNull { it.toCalendarEpisode() },
+    imdbId = imdbId.cleaned(),
 )
 
 private fun MetaVideo.toCalendarEpisode(): CalendarEpisode? {

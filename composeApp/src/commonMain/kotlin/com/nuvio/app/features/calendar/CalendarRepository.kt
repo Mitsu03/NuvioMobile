@@ -165,7 +165,7 @@ object CalendarRepository {
 
     val series: Flow<List<CalendarSeries>> = combine(snapshots, targets) { snapshot, targets ->
         val byId = snapshot.series.associateBy { it.contentId }
-        targets.mapNotNull { byId[it.contentId] }
+        targets.mapNotNull { byId[it.contentId] }.withoutImdbDuplicates(snapshot.imdbAliases)
     }.distinctUntilChanged()
 
     val premieres: Flow<List<CalendarSeries>> = combine(snapshots, premiereTargets) { snapshot, candidates ->
