@@ -57,8 +57,8 @@ internal fun calendarRowImageCandidates(
     return ordered.cleanedCandidates()
 }
 
-internal fun calendarTileImageCandidates(shows: List<CalendarEntry>): List<String> =
-    shows.flatMap { listOf(it.poster, it.background) }.cleanedCandidates()
+internal fun calendarTileImageCandidates(shows: List<CalendarEntry>, wide: Boolean = false): List<String> =
+    shows.flatMap { if (wide) listOf(it.background, it.poster) else listOf(it.poster, it.background) }.cleanedCandidates()
 
 private fun List<String?>.cleanedCandidates(): List<String> =
     mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }.distinct()

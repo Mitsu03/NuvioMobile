@@ -540,7 +540,9 @@ fun HomeScreen(
         libraryPremiereClockMs,
         continueWatchingPreferences.dismissedNextUpKeys,
         continueWatchingPreferences.showUnairedNextUp,
+        continueWatchingPreferences.showPremieresInCw,
     ) {
+        if (!continueWatchingPreferences.showPremieresInCw) return@remember emptyMap()
         libraryPremiereItems(
             series = libraryPremiereSeries,
             nowMs = libraryPremiereClockMs,
@@ -580,7 +582,7 @@ fun HomeScreen(
             sortMode = continueWatchingPreferences.sortMode,
             todayIsoDate = CurrentDateProvider.todayIsoDate(),
             cloudLibraryUiState = cloudLibraryUiState,
-        ).let { items ->
+        ).withoutShownPremieres().let { items ->
             items.withCustomPosterUrls(cwPosterPattern)
         }
     }
