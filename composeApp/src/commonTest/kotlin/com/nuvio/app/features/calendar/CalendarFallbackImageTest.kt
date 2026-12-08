@@ -52,6 +52,10 @@ class CalendarFallbackImageTest {
             cell.artwork,
         )
         assertEquals(2, cell.overflow)
+        assertEquals(
+            listOf("dead-backdrop", "dead-poster", "backdrop-2", "poster-2", "backdrop-3"),
+            cell.wideArtwork,
+        )
     }
 
     @Test
@@ -59,6 +63,7 @@ class CalendarFallbackImageTest {
         val cell = buildMonthGrid(CalendarMonth(2026, 12), 1, today, emptyMap()).single { it.isToday }
 
         assertTrue(cell.artwork.isEmpty())
+        assertTrue(cell.wideArtwork.isEmpty())
     }
 
     private fun series(id: String, poster: String?, background: String?, released: String) = CalendarSeries(

@@ -48,12 +48,6 @@ internal fun CalendarEpisodeRow(
     thumbnailWidth: Dp = 128.dp,
 ) {
     val colors = MaterialTheme.nuvio.colors
-    val thumbnail = entry.episode.thumbnail
-    val candidates = calendarRowImageCandidates(thumbnail, entry.background, entry.poster, useEpisodeThumbnails)
-    val blurThumbnail = blurUnwatched &&
-        thumbnail != null &&
-        thumbnail != entry.background &&
-        thumbnail != entry.poster
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -63,22 +57,15 @@ internal fun CalendarEpisodeRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
+        EntryArtwork(
+            candidates = entry.artworkCandidates(useEpisodeThumbnails),
+            blur = { model -> entry.blursArtwork(model, blurUnwatched) },
             modifier = Modifier
                 .width(thumbnailWidth)
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(10.dp))
                 .background(colors.surfaceCard),
-        ) {
-            CalendarFallbackImage(
-                candidates = candidates,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                imageModifier = { model ->
-                    if (blurThumbnail && model == thumbnail) Modifier.blur(18.dp) else Modifier
-                },
-            )
-        }
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -102,8 +89,40 @@ internal fun CalendarEpisodeRow(
     }
 }
 
+internal fun CalendarEntry.artworkUrl(useEpisodeThumbnails: Boolean): String? = if (useEpisodeThumbnails) {
+    episode.thumbnail ?: background ?: poster
+} else {
+    background ?: poster ?: episode.thumbnail
+}
+
+internal fun CalendarEntry.blursArtwork(url: String?, blurUnwatched: Boolean): Boolean {
+    val thumbnail = episode.thumbnail
+    return blurUnwatched && thumbnail != null && url == thumbnail && thumbnail != background && thumbnail != poster
+}
+
+/** Artwork candidates in [artworkUrl]'s order, so a URL that fails to load falls through to the next one. */
+internal fun CalendarEntry.artworkCandidates(useEpisodeThumbnails: Boolean): List<String> =
+    calendarRowImageCandidates(episode.thumbnail, background, poster, useEpisodeThumbnails)
+
 @Composable
-private fun EpisodeStatus(entry: CalendarEntry, todayIso: String) {
+internal fun EntryArtwork(candidates: List<String>, blur: (model: String) -> Boolean, modifier: Modifier = Modifier) {
+    Box(modifier = modifier) {
+        CalendarFallbackImage(
+            candidates = candidates,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+            imageModifier = { model -> if (blur(model)) Modifier.blur(18.dp) else Modifier },
+        )
+    }
+}
+
+@Composable
+internal fun EpisodeStatus(
+    entry: CalendarEntry,
+    todayIso: String,
+    modifier: Modifier = Modifier,
+    showAired: Boolean = true,
+) {
     val colors = MaterialTheme.nuvio.colors
     val hasAired = entry.releasedAt <= EpisodeReleaseDatePlatform.nowEpochMs()
     val (text, background, content) = when {
@@ -126,14 +145,15 @@ private fun EpisodeStatus(entry: CalendarEntry, todayIso: String) {
             colors.surfaceCard,
             colors.textPrimary,
         )
-        else -> Triple(stringResource(Res.string.calendar_aired), Color.Transparent, colors.textMuted)
+        showAired -> Triple(stringResource(Res.string.calendar_aired), Color.Transparent, colors.textMuted)
+        else -> return
     }
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
         color = content,
         maxLines = 1,
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(background)
             .padding(horizontal = if (background == Color.Transparent) 0.dp else 6.dp, vertical = 2.dp),
