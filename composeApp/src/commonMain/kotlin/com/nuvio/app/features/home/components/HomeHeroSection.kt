@@ -108,6 +108,7 @@ fun HomeHeroSection(
     stretchPx: () -> Float = { 0f },
     showImdbRating: Boolean = true,
     showMdbListRatings: Boolean = false,
+    ratingOrder: List<String> = emptyList(),
     onItemClick: ((MetaPreview) -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
@@ -320,6 +321,7 @@ fun HomeHeroSection(
                                         layout = layout,
                                         showImdbRating = showImdbRating,
                                         showMdbListRatings = showMdbListRatings,
+                                        ratingOrder = ratingOrder,
                                         onItemClick = onItemClick,
                                     )
                                 }
@@ -433,6 +435,7 @@ private fun HeroContentBlock(
     layout: HomeHeroLayout,
     showImdbRating: Boolean,
     showMdbListRatings: Boolean,
+    ratingOrder: List<String>,
     onItemClick: ((MetaPreview) -> Unit)?,
 ) {
     var logoLoadError by remember(item.type, item.id, item.logo) {
@@ -487,6 +490,7 @@ private fun HeroContentBlock(
             isTablet = layout.isTablet,
             showImdbRating = showImdbRating,
             showMdbListRatings = showMdbListRatings,
+            ratingOrder = ratingOrder,
         )
     }
 }
