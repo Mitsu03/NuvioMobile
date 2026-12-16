@@ -65,7 +65,8 @@ import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.format.formatCompactReleaseDate
 import com.nuvio.app.core.format.formatReleaseDateForDisplay
 import com.nuvio.app.core.i18n.localizedSeasonEpisodeCode
-import com.nuvio.app.core.ui.NuvioAnimatedWatchedBadge
+import com.nuvio.app.core.media.isEpisodicType
+import com.nuvio.app.core.ui.NuvioAnimatedEpisodeWatchedBadges
 import com.nuvio.app.core.ui.NuvioCardDepthSurface
 import com.nuvio.app.core.ui.NuvioProgressBar
 import com.nuvio.app.core.ui.backdropControlColor
@@ -80,6 +81,7 @@ import com.nuvio.app.features.details.SeasonViewMode
 import com.nuvio.app.features.details.SeasonViewModeStorage
 import com.nuvio.app.features.details.formatRuntimeFromMinutes
 import com.nuvio.app.features.details.groupedEpisodesForDisplay
+import com.nuvio.app.features.details.normalizeSeasonNumber
 import com.nuvio.app.features.details.preferredEpisodeNumberForSeason
 import com.nuvio.app.features.filler.fillerTaggedTitle
 import com.nuvio.app.features.filler.isFiller
@@ -107,12 +109,14 @@ fun DetailSeriesContent(
     horizontalScrollPadding: Dp = 0.dp,
     preferredSeasonNumber: Int? = null,
     preferredEpisodeNumber: Int? = null,
+    focusedEpisode: MetaVideo? = null,
     episodeCardStyle: MetaEpisodeCardStyle = MetaEpisodeCardStyle.Horizontal,
     progressByVideoId: Map<String, WatchProgressEntry> = emptyMap(),
     watchedKeys: Set<String> = emptySet(),
     episodeRatings: Map<Pair<Int, Int>, Double> = emptyMap(),
     episodeRatingsVisibility: EpisodeRatingsVisibility = EpisodeRatingsVisibility.SHOW_ALL,
     blurUnwatchedEpisodes: Boolean = false,
+    rewatchedEpisodes: Set<Pair<Int, Int>> = emptySet(),
     onEpisodeClick: ((MetaVideo) -> Unit)? = null,
     onEpisodeLongPress: ((MetaVideo) -> Unit)? = null,
     onSeasonLongPress: ((Int) -> Unit)? = null,
@@ -169,7 +173,8 @@ fun DetailSeriesContent(
     }
 
     val seasons = groupedEpisodes.keys.sortedBy(::seasonSortKey)
-    val defaultSeason = preferredSeasonNumber
+    val focusedSeason = focusedEpisode?.let { normalizeSeasonNumber(it.season) }
+    val defaultSeason = (focusedSeason ?: preferredSeasonNumber)
         ?.takeIf { it in groupedEpisodes }
         ?: seasons.first()
     var selectedSeasonOverride by rememberSaveable(meta.id) { mutableStateOf<Int?>(null) }
@@ -234,7 +239,9 @@ fun DetailSeriesContent(
                             episodeRatings = episodeRatings,
                             episodeRatingsVisibility = episodeRatingsVisibility,
                             fillerEpisodes = fillerEpisodes,
+                            rewatchedEpisodes = rewatchedEpisodes,
                             blurUnwatchedEpisodes = blurUnwatchedEpisodes,
+                            focusedEpisode = focusedEpisode?.takeIf { seasonForContent == focusedSeason },
                             preferredEpisodeNumber = preferredEpisodeNumberForSeason(
                                 displayedSeasonNumber = seasonForContent,
                                 preferredSeasonNumber = preferredSeasonNumber,
@@ -268,7 +275,9 @@ fun DetailSeriesContent(
                                             episode = episode,
                                         ),
                                     episodeRatingsVisibility = episodeRatingsVisibility,
+                                    rewatchedEpisodes = rewatchedEpisodes,
                                     blurUnwatchedEpisodes = blurUnwatchedEpisodes,
+                                    isEpisodic = meta.type.isEpisodicType(),
                                     sizing = sizing,
                                     onClick = { onEpisodeClick?.invoke(episode) },
                                     onLongPress = { onEpisodeLongPress?.invoke(episode) },
@@ -328,6 +337,7 @@ internal fun DetailSeriesListEpisode(
     episodeRatings: Map<Pair<Int, Int>, Double>,
     episodeRatingsVisibility: EpisodeRatingsVisibility,
     blurUnwatchedEpisodes: Boolean,
+    rewatchedEpisodes: Set<Pair<Int, Int>> = emptySet(),
     onEpisodeClick: ((MetaVideo) -> Unit)?,
     onEpisodeLongPress: ((MetaVideo) -> Unit)?,
     modifier: Modifier = Modifier,
@@ -355,7 +365,9 @@ internal fun DetailSeriesListEpisode(
                     episode = episode,
                 ),
             episodeRatingsVisibility = episodeRatingsVisibility,
+            rewatchedEpisodes = rewatchedEpisodes,
             blurUnwatchedEpisodes = blurUnwatchedEpisodes,
+            isEpisodic = meta.type.isEpisodicType(),
             sizing = sizing,
             onClick = { onEpisodeClick?.invoke(episode) },
             onLongPress = { onEpisodeLongPress?.invoke(episode) },
@@ -720,7 +732,9 @@ private fun EpisodeHorizontalRow(
     episodeRatingsVisibility: EpisodeRatingsVisibility,
     fillerEpisodes: Set<Pair<Int, Int>>,
     blurUnwatchedEpisodes: Boolean,
+    rewatchedEpisodes: Set<Pair<Int, Int>> = emptySet(),
     preferredEpisodeNumber: Int? = null,
+    focusedEpisode: MetaVideo?,
     onEpisodeClick: ((MetaVideo) -> Unit)?,
     onEpisodeLongPress: ((MetaVideo) -> Unit)?,
 ) {
@@ -728,12 +742,12 @@ private fun EpisodeHorizontalRow(
     val listState = rememberLazyListState()
     var hasPositioned by remember(episodes) { mutableStateOf(false) }
 
-    LaunchedEffect(episodes, preferredEpisodeNumber) {
-        val targetIndex = if (preferredEpisodeNumber != null) {
-            episodes.indexOfFirst { it.episode == preferredEpisodeNumber }
-        } else {
-            -1
-        }
+    val targetIndex = when {
+        focusedEpisode != null -> episodes.indexOf(focusedEpisode)
+        preferredEpisodeNumber != null -> episodes.indexOfFirst { it.episode == preferredEpisodeNumber }
+        else -> -1
+    }
+    LaunchedEffect(episodes, targetIndex) {
         if (targetIndex >= 0) {
             if (hasPositioned) {
                 listState.animateScrollToItem(targetIndex)
@@ -779,7 +793,9 @@ private fun EpisodeHorizontalRow(
                         episode = episode,
                     ),
                 episodeRatingsVisibility = episodeRatingsVisibility,
+                rewatchedEpisodes = rewatchedEpisodes,
                 blurUnwatchedEpisodes = blurUnwatchedEpisodes,
+                isEpisodic = metaType.isEpisodicType(),
                 metrics = rowMetrics,
                 onClick = { onEpisodeClick?.invoke(episode) },
                 onLongPress = { onEpisodeLongPress?.invoke(episode) },
@@ -799,6 +815,8 @@ private fun EpisodeHorizontalCard(
     isWatched: Boolean,
     episodeRatingsVisibility: EpisodeRatingsVisibility,
     blurUnwatchedEpisodes: Boolean,
+    rewatchedEpisodes: Set<Pair<Int, Int>> = emptySet(),
+    isEpisodic: Boolean,
     metrics: EpisodeHorizontalCardMetrics,
     onClick: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
@@ -838,7 +856,7 @@ private fun EpisodeHorizontalCard(
                 zoomCornerRadius = metrics.cornerRadius,
             ),
     ) {
-        val shouldBlurArtwork = blurUnwatchedEpisodes && !isWatched
+        val shouldBlurArtwork = isEpisodic && blurUnwatchedEpisodes && !isWatched
         if (imageUrl != null) {
             AsyncImage(
                 model = imageUrl,
@@ -865,8 +883,14 @@ private fun EpisodeHorizontalCard(
                 ),
         )
 
-        NuvioAnimatedWatchedBadge(
-            isVisible = isWatched,
+        // The check marks any watched episode. The rewatch marker beside it only appears when the
+        // running session has covered this exact episode.
+        val isMarkedRewatched = remember(video.season, video.episode, rewatchedEpisodes) {
+            video.seasonEpisodeKey()?.let { key -> key in rewatchedEpisodes } ?: false
+        }
+        NuvioAnimatedEpisodeWatchedBadges(
+            isWatched = isWatched,
+            isRewatched = isMarkedRewatched,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(metrics.contentPadding),
@@ -891,14 +915,16 @@ private fun EpisodeHorizontalCard(
                 ),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            EpisodeCodeBadge(
-                text = video.episodeBadge(),
-                textSize = metrics.badgeTextSize,
-                radius = metrics.badgeRadius,
-                horizontalPadding = metrics.badgeHorizontalPadding,
-                verticalPadding = metrics.badgeVerticalPadding,
-                backgroundAlpha = 0.42f,
-            )
+            if (isEpisodic) {
+                EpisodeCodeBadge(
+                    text = video.episodeBadge(),
+                    textSize = metrics.badgeTextSize,
+                    radius = metrics.badgeRadius,
+                    horizontalPadding = metrics.badgeHorizontalPadding,
+                    verticalPadding = metrics.badgeVerticalPadding,
+                    backgroundAlpha = 0.42f,
+                )
+            }
 
             Text(
                 text = fillerTaggedTitle(localizedEpisodeTitle(video.title, video.episode) ?: video.title, isFiller),
@@ -1193,6 +1219,8 @@ private fun EpisodeListCard(
     isWatched: Boolean,
     episodeRatingsVisibility: EpisodeRatingsVisibility,
     blurUnwatchedEpisodes: Boolean,
+    rewatchedEpisodes: Set<Pair<Int, Int>> = emptySet(),
+    isEpisodic: Boolean,
     sizing: SeriesContentSizing,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
@@ -1233,7 +1261,7 @@ private fun EpisodeListCard(
                     .clip(RoundedCornerShape(topStart = cornerRadius, bottomStart = cornerRadius)),
             ) {
                 val imageUrl = video.thumbnail ?: fallbackImage
-                val shouldBlurArtwork = blurUnwatchedEpisodes && !isWatched
+                val shouldBlurArtwork = isEpisodic && blurUnwatchedEpisodes && !isWatched
                 if (imageUrl != null) {
                     AsyncImage(
                         model = imageUrl,
@@ -1251,20 +1279,28 @@ private fun EpisodeListCard(
                     )
                 }
 
-                EpisodeCodeBadge(
-                    text = video.episodeBadge(),
-                    textSize = sizing.badgeTextSize,
-                    radius = sizing.badgeRadius,
-                    horizontalPadding = sizing.badgeHorizontalPadding,
-                    verticalPadding = sizing.badgeVerticalPadding,
-                    backgroundAlpha = 0.85f,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 8.dp, top = 8.dp),
-                )
+                if (isEpisodic) {
+                    EpisodeCodeBadge(
+                        text = video.episodeBadge(),
+                        textSize = sizing.badgeTextSize,
+                        radius = sizing.badgeRadius,
+                        horizontalPadding = sizing.badgeHorizontalPadding,
+                        verticalPadding = sizing.badgeVerticalPadding,
+                        backgroundAlpha = 0.85f,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 8.dp, top = 8.dp),
+                    )
+                }
 
-                NuvioAnimatedWatchedBadge(
-                    isVisible = isWatched,
+                // The check marks any watched episode. The rewatch marker beside it only appears when
+                // the running session has covered this exact episode.
+                val isMarkedRewatched = remember(video.season, video.episode, rewatchedEpisodes) {
+                    video.seasonEpisodeKey()?.let { key -> key in rewatchedEpisodes } ?: false
+                }
+                NuvioAnimatedEpisodeWatchedBadges(
+                    isWatched = isWatched,
+                    isRewatched = isMarkedRewatched,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(8.dp),
