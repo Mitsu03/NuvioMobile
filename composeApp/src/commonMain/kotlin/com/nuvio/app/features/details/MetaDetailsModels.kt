@@ -71,6 +71,7 @@ data class MetaTrailer(
     val url: String? = null,
     val thumbnail: String? = null,
     val fromTmdb: Boolean = false,
+    val description: String? = null,
 )
 
 data class MetaPerson(
