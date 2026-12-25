@@ -502,8 +502,8 @@ class SiloProviderTest {
 
         val start = Json.parseToJsonElement(http.requests("/api/v2/playback/start").single().text).jsonObject
         val context = start["client_playback_context"]!!.jsonObject
-        val expectedPlatform = if (isIos) "ios" else "android"
         assertEquals("mobile", context["form_factor"]?.jsonPrimitive?.content)
+        val expectedPlatform = if (isIos) "ios" else "android"
         assertEquals(expectedPlatform, context["device"]!!.jsonObject["platform"]?.jsonPrimitive?.content)
     }
 

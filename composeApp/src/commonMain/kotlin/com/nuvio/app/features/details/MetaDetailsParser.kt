@@ -341,7 +341,17 @@ internal object MetaDetailsParser {
             }
             .distinctBy { it.first }
             .toMap()
-        val legacy = legacyTrailers(streamNamesByYouTubeKey)
+        val streamDescriptionsByYouTubeKey = array("trailerStreams")
+            .mapNotNull { element ->
+                val stream = element as? JsonObject ?: return@mapNotNull null
+                val ytId = stream.string("ytId")?.trim()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                val description = stream.string("description")?.trim()?.takeIf(String::isNotBlank)
+                    ?: return@mapNotNull null
+                ytId to description
+            }
+            .distinctBy { it.first }
+            .toMap()
+        val legacy = legacyTrailers(streamNamesByYouTubeKey, streamDescriptionsByYouTubeKey)
         val seenYouTubeKeys = legacy.filter { it.url == null }.mapTo(mutableSetOf()) { it.key }
         val seenUrls = legacy.mapNotNullTo(mutableSetOf()) { it.url }
         val fromStreams = array("trailerStreams").mapNotNull { element ->
@@ -349,6 +359,7 @@ internal object MetaDetailsParser {
             val name = listOf("title", "name", "description")
                 .firstNotNullOfOrNull { field -> stream.string(field)?.trim()?.takeIf(String::isNotBlank) }
             val thumbnail = stream.string("thumbnail")?.trim()?.takeIf(String::isNotBlank)
+            val description = stream.string("description")?.trim()?.takeIf { it.isNotBlank() && it != name }
             val ytId = stream.string("ytId")?.trim()?.takeIf(String::isNotBlank)
             if (ytId != null) {
                 if (!seenYouTubeKeys.add(ytId)) return@mapNotNull null
@@ -358,6 +369,7 @@ internal object MetaDetailsParser {
                     name = name ?: runBlocking { getString(Res.string.generic_trailer) },
                     site = "YouTube",
                     thumbnail = thumbnail,
+                    description = description,
                 )
             }
             val url = stream.string("url")?.trim()
@@ -371,12 +383,16 @@ internal object MetaDetailsParser {
                 site = "Direct",
                 url = url,
                 thumbnail = thumbnail,
+                description = description,
             )
         }
         return (legacy + fromStreams).sortedByDescending { it.url != null }
     }
 
-    private fun JsonObject.legacyTrailers(streamNamesByYouTubeKey: Map<String, String>): List<MetaTrailer> =
+    private fun JsonObject.legacyTrailers(
+        streamNamesByYouTubeKey: Map<String, String>,
+        streamDescriptionsByYouTubeKey: Map<String, String>,
+    ): List<MetaTrailer> =
         array("trailers").mapNotNull { element ->
             val trailer = element as? JsonObject ?: return@mapNotNull null
             val key = trailer.string("key")
@@ -388,12 +404,15 @@ internal object MetaDetailsParser {
             val normalizedKey = key.trim()
             if (normalizedKey.isEmpty()) return@mapNotNull null
 
+            val name = trailer.string("name")?.takeIf(String::isNotBlank)
+                ?: streamNamesByYouTubeKey[normalizedKey]
+            val description = trailer.string("description")?.trim()?.takeIf(String::isNotBlank)
+                ?: streamDescriptionsByYouTubeKey[normalizedKey]
+
             MetaTrailer(
                 id = trailer.string("id")?.takeIf(String::isNotBlank) ?: normalizedKey,
                 key = normalizedKey,
-                name = trailer.string("name")?.takeIf(String::isNotBlank)
-                    ?: streamNamesByYouTubeKey[normalizedKey]
-                    ?: runBlocking { getString(Res.string.generic_trailer) },
+                name = name ?: runBlocking { getString(Res.string.generic_trailer) },
                 site = trailer.string("site")?.takeIf(String::isNotBlank) ?: "YouTube",
                 size = trailer.int("size"),
                 type = trailer.string("type")?.takeIf(String::isNotBlank) ?: runBlocking { getString(Res.string.generic_trailer) },
@@ -401,6 +420,7 @@ internal object MetaDetailsParser {
                 publishedAt = trailer.string("published_at") ?: trailer.string("publishedAt"),
                 seasonNumber = trailer.int("seasonNumber") ?: trailer.int("season_number"),
                 displayName = trailer.string("displayName")?.takeIf(String::isNotBlank),
+                description = description?.takeIf { it != name },
             )
         }
 
@@ -418,6 +438,7 @@ internal object MetaDetailsParser {
             type = string("type")?.takeIf(String::isNotBlank) ?: "Trailer",
             url = url,
             thumbnail = string("thumbnail")?.trim()?.takeIf(String::isNotBlank),
+            description = string("description")?.trim()?.takeIf { it.isNotBlank() && it != name },
         )
     }
 

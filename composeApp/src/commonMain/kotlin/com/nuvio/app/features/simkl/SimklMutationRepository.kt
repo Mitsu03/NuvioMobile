@@ -274,6 +274,10 @@ object SimklMutationRepository : TrackingListWriter, TrackingHistoryWriter, Trac
     ): TrackingMutationResult {
         if (!isActiveProfile(profileId)) return TrackingMutationResult(attemptedCount = 0)
         SimklSyncRepository.ensureLoaded()
+        if (items.size > 1) {
+            SimklSyncRepository.refresh(TrackingRefreshIntent.AUTOMATIC, SimklRefreshOrigin.MUTATION)
+            if (!isActiveProfile(profileId)) return TrackingMutationResult(attemptedCount = 0)
+        }
         TrackingSettingsRepository.ensureLoaded()
         val snapshot = SimklSyncRepository.state.value.snapshot
         val mode = TrackingSettingsRepository.uiState.value.simklRewatchMode
@@ -281,9 +285,9 @@ object SimklMutationRepository : TrackingListWriter, TrackingHistoryWriter, Trac
         val resolved = items.map { item ->
             val catalogue = snapshot.enrichWithCatalogAliases(item.media)
             val enriched = catalogue.resolveAnimeEpisodeForSimkl()
-            val repeatViewing = snapshot.priorWatchForMark(catalogue, enriched).wasWatched ||
-                snapshot.markContinuesRunningRewatch(enriched)
-            if (
+            val wasWatched = snapshot.priorWatchForMark(catalogue, enriched).wasWatched
+            val repeatViewing = wasWatched || snapshot.markContinuesRunningRewatch(enriched)
+            val write = if (
                 shouldRecordSimklRewatchOnMark(
                     mode = mode,
                     accountType = accountType,
@@ -299,14 +303,10 @@ object SimklMutationRepository : TrackingListWriter, TrackingHistoryWriter, Trac
             } else {
                 item.copy(media = enriched, isRewatch = false, rewatchId = null)
             }
+            SimklHistoryMark(write, wasWatched)
         }
-        val writes = resolved.groupBy { item -> item.media.stableKey }.values.flatMap { group ->
-            if (group.all(TrackingHistoryItem::isRewatch) || group.none(TrackingHistoryItem::isRewatch)) {
-                group
-            } else {
-                group.map { item -> item.copy(isRewatch = false, rewatchId = null) }
-            }
-        }
+        val writes = simklHistoryWrites(resolved)
+        if (writes.isEmpty()) return TrackingMutationResult(attemptedCount = 0)
         val result = service.addToHistory(writes)
         val targetItem = writes.firstOrNull { item -> item.isRewatch }
         val target = targetItem?.media
